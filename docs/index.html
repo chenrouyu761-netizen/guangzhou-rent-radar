@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1526" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="广州租房雷达" />
+  <link rel="manifest" href="manifest.json" />
+  <title>广州区域租房空间计量与估值雷达 | Spatial Econometrics & Valuation Radar</title>
+  <!-- Leaflet CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- Top Header & KPI Strip -->
+  <header class="app-header">
+    <div class="brand-block">
+      <div class="brand-icon">📡</div>
+      <div class="brand-title">
+        <h1>广州区域租房空间计量与估值雷达</h1>
+        <p id="headerSubtitle">真实链家房源 × OSM 广州地铁 × GWR 空间异质性 × LightGBM 合理估值</p>
+      </div>
+    </div>
+    <div class="kpi-strip" id="kpiStrip">
+      <div class="kpi-pill">
+        <span class="kpi-label">清洗有效房源</span>
+        <span class="kpi-value" id="kpiClean">--</span>
+      </div>
+      <div class="kpi-pill amber">
+        <span class="kpi-label">全城平均单价</span>
+        <span class="kpi-value" id="kpiAvgPrice">--</span>
+      </div>
+      <div class="kpi-pill">
+        <span class="kpi-label">OLS → GWR R²</span>
+        <span class="kpi-value" id="kpiR2">--</span>
+      </div>
+      <div class="kpi-pill emerald">
+        <span class="kpi-label">Moran's I (p&lt;0.001)</span>
+        <span class="kpi-value" id="kpiMoran">--</span>
+      </div>
+      <div class="kpi-pill indigo">
+        <span class="kpi-label">LightGBM CV R²</span>
+        <span class="kpi-value" id="kpiLgb">--</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Split Workspace: Left Control & Radar + Center Map -->
+  <main class="main-workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <section class="filter-section">
+        <div class="section-header">
+          <div class="section-title">🎛️ 空间与预算筛选器</div>
+          <button class="btn-reset" id="btnReset">重置筛选</button>
+        </div>
+
+        <div class="filter-grid">
+          <div class="filter-group">
+            <label for="filterDistrict">行政区</label>
+            <select id="filterDistrict" class="filter-select">
+              <option value="ALL">全广州市 (11区)</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="filterBudget">月租预算区间</label>
+            <select id="filterBudget" class="filter-select">
+              <option value="ALL">不限预算</option>
+              <option value="0-2500">2,500 元以内</option>
+              <option value="2500-4500">2,500 – 4,500 元</option>
+              <option value="4500-7000">4,500 – 7,000 元</option>
+              <option value="7000-999999">7,000 元以上</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-group" style="margin-bottom: 8px;">
+          <label>距最近地铁站</label>
+          <div class="pill-group" id="metroFilterGroup">
+            <button class="filter-pill active" data-val="ALL">不限</button>
+            <button class="filter-pill" data-val="500">500m 内</button>
+            <button class="filter-pill" data-val="1000">1km 内</button>
+            <button class="filter-pill" data-val="2000">2km 内</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label>租赁方式</label>
+          <div class="pill-group" id="rentTypeGroup">
+            <button class="filter-pill active" data-val="ALL">全部</button>
+            <button class="filter-pill" data-val="整租">整租</button>
+            <button class="filter-pill" data-val="合租">合租</button>
+          </div>
+        </div>
+
+        <div class="filter-stats-bar">
+          <span>当前命中样本：<strong id="filteredCount">--</strong> 套</span>
+          <span>筛选均价：<strong id="filteredAvgPrice">--</strong></span>
+        </div>
+      </section>
+
+      <section class="radar-section">
+        <div class="section-header">
+          <div class="section-title">💎 高性价比估值雷达榜 <small style="color:#64748b;font-weight:400;">(点击飞行定位)</small></div>
+        </div>
+        <div class="radar-list" id="radarList">
+          <div style="color:#64748b;text-align:center;padding:30px 10px;">正在加载真实广州房源数据...</div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center Interactive Map -->
+    <section class="map-wrapper">
+      <div id="map"></div>
+
+      <!-- Floating View Mode Switcher -->
+      <div class="map-toolbar">
+        <button class="map-mode-btn active" id="btnModePrice" data-mode="price">🔥 均价热力视图</button>
+        <button class="map-mode-btn" id="btnModeValue" data-mode="value">💎 高性价比低估视图</button>
+        <button class="map-toggle-btn active" id="btnToggleCBD">🏢 三大就业区</button>
+        <button class="map-toggle-btn" id="btnToggleMetro">🚇 地铁站</button>
+      </div>
+
+      <!-- Dynamic Legend -->
+      <div class="map-legend" id="mapLegend"></div>
+    </section>
+  </main>
+
+  <!-- Bottom Statistical Insights Panel (3 ECharts Panels) -->
+  <section class="insights-panel">
+    <div class="insights-header">
+      <h2>📊 空间计量经济学诊断与核心驱动因子洞察</h2>
+      <span id="modelMetaText">OLS 特征价格模型 × GWR 地理加权回归 (mgwr) × Moran's I 空间自相关检验</span>
+    </div>
+
+    <div class="charts-grid">
+      <!-- Chart 1: GWR Metro 1km Premium by District -->
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <div>
+            <h3>广州各行政区“地铁 1km 溢价率”对比</h3>
+            <p>基于 GWR 局部空间回归（每靠近地铁 1km 的边际租金溢价 %）</p>
+          </div>
+          <span class="chart-tag">GWR 空间异质性</span>
+        </div>
+        <div class="chart-container" id="chartMetroPremium"></div>
+      </div>
+
+      <!-- Chart 2: OLS Standardized Coefficients -->
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <div>
+            <h3>影响广州租金的核心因子标准化系数</h3>
+            <p>OLS 对数租金回归标准化 Beta（悬停查看 VIF 与 p 值）</p>
+          </div>
+          <span class="chart-tag">VIF 均 &lt; 3</span>
+        </div>
+        <div class="chart-container" id="chartOlsFactors"></div>
+      </div>
+
+      <!-- Chart 3: Moran's I Scatter Plot + Conclusion Card -->
+      <div class="chart-card">
+        <div class="chart-card-head">
+          <div>
+            <h3>OLS 残差 Moran's I 空间自相关散点图</h3>
+            <p>横轴：标准化残差 | 纵轴：KNN(k=8) 空间滞后残差</p>
+          </div>
+          <span class="chart-tag" id="moranBadge">p &lt; 0.001</span>
+        </div>
+        <div class="chart-container" id="chartMoran" style="height: 205px;"></div>
+        <div class="moran-conclusion" id="moranConclusion">
+          <div class="moran-stats-inline" id="moranStatsInline"></div>
+          <div id="moranConclusionText"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="app-footer">
+    数据来源：链家网广州公开租房数据（GitHub: Explorer-Ken/Lianjia-scraping，2020年5–6月） | 空间基准：OpenStreetMap Overpass API 广州地铁站点 &amp; 中国公开行政区划 GeoJSON | 纯静态前端看板，可直接部署至 GitHub Pages
+  </footer>
+
+  <!-- Mobile Bottom App Tab Bar (visible only on phones <= 768px) -->
+  <nav class="mobile-tabbar" id="mobileTabbar" aria-label="移动端导航">
+    <button class="mobile-tab active" data-tab="radar">
+      <span class="tab-icon">💎</span>
+      <span class="tab-label">找房雷达</span>
+    </button>
+    <button class="mobile-tab" data-tab="map">
+      <span class="tab-icon">🗺️</span>
+      <span class="tab-label">广州地图</span>
+    </button>
+    <button class="mobile-tab" data-tab="insights">
+      <span class="tab-icon">📊</span>
+      <span class="tab-label">空间洞察</span>
+    </button>
+  </nav>
+
+  <!-- Leaflet JS & ECharts CDN -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <!-- Dashboard Application Logic -->
+  <script src="js/app.js"></script>
+</body>
+</html>
