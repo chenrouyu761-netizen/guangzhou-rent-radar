@@ -1,0 +1,10 @@
+{
+  "name": "广州租房空间计量与估值雷达",
+  "short_name": "广州租房雷达",
+  "description": "基于真实房源、GWR空间计量与LightGBM的广州租房估值与高性价比雷达",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#090e1a",
+  "theme_color": "#0d1526",
+  "orientation": "portrait-primary"
+}
